@@ -6,7 +6,7 @@ This project uses one Node web service. The server keeps run state in memory and
 
 1. Push this project to a private GitHub repository. Keep `.env`, `.runtime`, and `node_modules` out of Git; `.gitignore` covers these paths.
 2. In Render, choose **New + > Blueprint**, connect the repository, and apply `render.yaml`.
-3. In the service's Environment settings, set `GROQ_API_KEY` and `TWITTER_API_KEY`. Do not commit either secret.
+3. In the service's Environment settings, set `GROQ_API_KEY`. For paid X searches, add `BLIPBIRD_API_KEY` separately and restart the service. Do not put it in the old `TWITTER_API_KEY` field. Do not commit either secret.
 4. To email each finished spreadsheet, add `RESEND_API_KEY`, `LEADS_EMAIL_TO`, and `LEADS_EMAIL_FROM`. `LEADS_EMAIL_TO` can contain comma-separated addresses. The sender must be an address on a verified Resend domain. Leave all three unset to keep email disabled; a mail error does not discard the workbook.
 5. Wait for the deploy. Check `https://<your-service>.onrender.com/health`; it should return JSON with `ok: true`.
 6. Optionally create an UptimeRobot HTTP monitor for `https://<your-service>.onrender.com/health`. Configure it yourself if you want periodic pings; otherwise Render's free service can spin down after 15 minutes without traffic.

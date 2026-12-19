@@ -43,7 +43,7 @@ Project Pulse is an automated, real-time lead generation engine that scrapes cli
          ┌───────────────────────┴───────────────────────┐
          ▼                                               ▼
 ┌─────────────────────────┐                     ┌─────────────────────────┐
-│  Freelancer.com API     │                     │    TwitterAPI.io        │
+│  Freelancer.com API     │                     │    X search             │
 │ (Active Projects & Bids)│                     │  (Targeted Lead Search) │
 └────────────┬────────────┘                     └────────────┬────────────┘
              │                                               │
@@ -96,7 +96,7 @@ Project Pulse is an automated, real-time lead generation engine that scrapes cli
 
 3. **Data Ingestion (Scraping)**:
    - For **Freelancer.com**: Queries active projects matching campaign keywords within a 3-day sliding window. Projects are filtered by currency (`USD`, `EUR`, `INR`, etc.) and budget limits.
-   - For **Twitter / X**: Queries TwitterAPI.io for high-intent purchase expressions (e.g., *"looking to hire"*, *"need a developer"*, *"seeking recommendations"*) while excluding self-promotional spam and employment vacancies.
+   - For **Twitter / X**: Searches X for high-intent purchase expressions (e.g., *"looking to hire"*, *"need a developer"*, *"seeking recommendations"*) while excluding self-promotional spam and employment vacancies.
 
 4. **Instant Candidate Generation (Dual Download Stream 2)**:
    - As soon as the scraper finishes fetching candidates, an **All Candidates workbook** (`all_candidates_<role>.xlsx`) is compiled and stored on disk.
@@ -145,7 +145,8 @@ Project Pulse is an automated, real-time lead generation engine that scrapes cli
   - Automatically converts foreign budgets to USD using Freelancer's live exchange rate data.
   - Supports custom budget thresholds (min/max) and currency filtering.
 - **Twitter / X Scraper (`Scripts/twitter_search.js`)**:
-  - Uses TwitterAPI.io Advanced Search with curated boolean intent queries.
+  - The Node server can use Blipbird for Top searches. Set `BLIPBIRD_API_KEY` and restart to opt in. Each query group reads at most three pages. Billing is $0.30 per 1,000 posts returned, before filtering and deduplication.
+  - Remove the variable to restore the old `TWITTER_API_KEY` configuration. TwitterAPI.io has shut down. The standalone PowerShell scripts still target the retired service.
   - Filters out recruitment spam, agency advertisements, resume posts (`"hire me"`, `"open to work"`), and bot mentions.
 
 ### 3. Dual Download Pipeline
@@ -321,7 +322,7 @@ GROQ_BASE_URL=https://api.groq.com/openai/v1
 GROQ_MIN_INTERVAL_MS=2500
 
 # Twitter / X API Service (Optional if only using Freelancer.com)
-TWITTER_API_KEY=your_twitterapi_io_key_here
+BLIPBIRD_API_KEY=
 
 # Resend Email Delivery (Optional)
 RESEND_API_KEY=re_your_resend_api_key_here
@@ -391,7 +392,7 @@ Project Pulse is optimized for 1-click deployment on **Render.com** as a **Web S
    - `EMAIL`
    - `PASSWORD`
    - `GROQ_API_KEY`
-   - `TWITTER_API_KEY` (if X search is desired)
+   - `BLIPBIRD_API_KEY` (optional paid X search)
    - `GROQ_MODEL` (default: `openai/gpt-oss-120b`)
    - `RESEND_API_KEY`, `LEADS_EMAIL_TO`, `LEADS_EMAIL_FROM` (if email alerts are desired)
 

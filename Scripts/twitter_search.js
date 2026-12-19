@@ -40,7 +40,7 @@ const ROLES = {
 
 const INTENT = '("looking for" OR "need a" OR "need an" OR "seeking a" OR "looking to hire" OR "hiring a" OR "need help with" OR "can anyone recommend" OR "recommend a")';
 const EXCLUDE = ' -"looking to connect" -"#connect" -"@grok" -"join our team" -"for hire" -"hire me" -"open to work" -"available for" -"#hiring" -"full-time" -"full time" -"internship" -is:retweet lang:en';
-const BASE_URL = 'https://api.twitterapi.io/twitter/tweet/advanced_search';
+const SEARCH_PATH = '/twitter/tweet/advanced_search';
 const MAX_PAGES = 3;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 function sleepOrStop(ms, shouldStop) {
@@ -51,15 +51,16 @@ function sleepOrStop(ms, shouldStop) {
   });
 }
 
-async function getPage(apiKey, query, cursor, shouldStop = () => false) {
-  const url = new URL(BASE_URL);
+async function getPage(reader, query, cursor, shouldStop = () => false) {
+  const url = new URL(SEARCH_PATH, reader.origin);
   url.searchParams.set('query', query);
   url.searchParams.set('queryType', 'Top');
   if (cursor) url.searchParams.set('cursor', cursor);
   for (let attempt = 0; attempt <= 3; attempt++) {
     if (shouldStop()) return null;
     const response = await fetch(url, {
-      headers: { 'X-API-Key': apiKey, Accept: 'application/json' },
+      headers: { 'X-API-Key': reader.key, Accept: 'application/json' },
+      redirect: 'error',
       signal: AbortSignal.timeout(30_000),
     });
     if (response.status === 429 && attempt < 3) {
@@ -71,15 +72,14 @@ async function getPage(apiKey, query, cursor, shouldStop = () => false) {
       continue;
     }
     if (!response.ok) {
-      const detail = (await response.text()).slice(0, 400);
-      throw new Error(`TwitterAPI.io HTTP ${response.status}${detail ? `: ${detail}` : ''}`);
+      throw new Error(`X search HTTP ${response.status}`);
     }
     return response.json();
   }
-  throw new Error('TwitterAPI.io retries exhausted.');
+  throw new Error('X search retries exhausted.');
 }
 
-async function searchGroup(apiKey, query, shouldStop = () => false) {
+async function searchGroup(reader, query, shouldStop = () => false) {
   const tweets = new Map();
   const pages = [];
   let cursor = null;
@@ -87,9 +87,9 @@ async function searchGroup(apiKey, query, shouldStop = () => false) {
   try {
     for (let pageNumber = 1; pageNumber <= MAX_PAGES; pageNumber++) {
       if (shouldStop()) break;
-      const page = await getPage(apiKey, query, cursor, shouldStop);
+      const page = await getPage(reader, query, cursor, shouldStop);
       if (!page) break;
-      if (!Array.isArray(page?.tweets)) throw new Error('TwitterAPI.io response did not include tweets.');
+      if (page.status === 'error' || !Array.isArray(page.tweets)) throw new Error('X search returned an invalid page.');
       pages.push(page);
       for (const tweet of page.tweets) {
         if (tweet?.id) tweets.set(String(tweet.id), {
@@ -101,7 +101,7 @@ async function searchGroup(apiKey, query, shouldStop = () => false) {
         });
       }
       const next = String(page.next_cursor || '');
-      if (!page.tweets.length || !next || next === cursor) break;
+      if (page.has_next_page === false || !page.tweets.length || !next || next === cursor) break;
       cursor = next;
       if (pageNumber < MAX_PAGES) await sleep(1000);
     }
@@ -109,22 +109,25 @@ async function searchGroup(apiKey, query, shouldStop = () => false) {
   return { tweets: [...tweets.values()], pages, error };
 }
 
-async function searchTwitter(roleId, apiKey, onProgress = () => {}, shouldStop = () => false) {
+async function searchTwitter(roleId, apiKey, onProgress = () => {}, shouldStop = () => false, blipbirdKey) {
   const role = ROLES[roleId];
   if (!role) throw new Error('Unknown X search role.');
-  if (!apiKey) throw new Error('TWITTER_API_KEY is missing.');
+  const reader = blipbirdKey?.trim()
+    ? { origin: 'https://api.blipbird.com', key: blipbirdKey.trim() }
+    : { origin: 'https://api.twitterapi.io', key: apiKey?.trim() };
+  if (!reader.key) throw new Error('X search key is missing.');
   const since = Math.floor((Date.now() - 3 * 24 * 60 * 60 * 1000) / 1000);
   const queries = role.groups.map(group => `${INTENT} (${group})${EXCLUDE} since_time:${since}`);
   const allTweets = new Map();
   const log = [];
   for (let index = 0; index < queries.length; index++) {
     if (shouldStop()) break;
-    const result = await searchGroup(apiKey, queries[index], shouldStop);
+    const result = await searchGroup(reader, queries[index], shouldStop);
     for (const tweet of result.tweets) allTweets.set(tweet.id, tweet);
     log.push({ group: index + 1, query: queries[index], pages: result.pages.length, count: result.tweets.length, error: result.error });
     onProgress({ stage: 'Searching X / Twitter', processed: index + 1, total: queries.length });
     if (shouldStop()) break;
-    if (/HTTP 429/.test(result.error || '')) break;
+    if (/HTTP (410|429)/.test(result.error || '')) break;
     if (index < queries.length - 1) await sleep(2000);
   }
   return {
