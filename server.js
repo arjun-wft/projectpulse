@@ -700,7 +700,7 @@ async function runFreelancer(jobId, onProgress, options, shouldStop) {
 }
 async function runRole(roleKey, jobId, onProgress, options, shouldStop) {
   if (roleKey === 'freelancer') return runFreelancer(jobId, onProgress, options, shouldStop);
-  const search = await searchTwitter(roleKey, process.env.TWITTER_API_KEY, onProgress, shouldStop);
+  const search = await searchTwitter(roleKey, process.env.TWITTER_API_KEY, onProgress, shouldStop, process.env.BLIPBIRD_API_KEY);
   const candidates = search.tweets.map(tweet => ({ tweet, type: 'Top' }));
   const summaryRows = search.log.map(row => ({ test: `group_${row.group}`, count: row.error ? -1 : row.count, error: row.error }));
   const searchFailures = summaryRows.filter(row => row.error);
@@ -814,7 +814,8 @@ function safeRunError(error) {
   const freelancerError = message.match(/Freelancer\.com HTTP (\d+)(?::\s*([^;]+))?/);
   if (freelancerError) return `Freelancer.com error ${freelancerError[1]}${freelancerError[2] ? `: ${freelancerError[2].slice(0, 180)}` : '.'}`;
   if (/Freelancer\.com response/.test(message)) return 'Freelancer.com returned an unexpected response. Try again later.';
-  if (/TwitterAPI\.io HTTP|TwitterAPI\.io retries exhausted|TWITTER_API_KEY/.test(message)) return 'The X search could not complete. Check API access and try again.';
+  if (/X search HTTP 410/.test(message)) return 'The X search service has shut down. Ask the server operator to update the provider.';
+  if (/X search (HTTP|retries exhausted|key is missing|returned an invalid page)/.test(message)) return 'The X search could not complete. Check API access and try again.';
   return 'Something went wrong while processing this search. Please try again.';
 }
 async function executeRun(job) {
